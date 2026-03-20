@@ -15,6 +15,9 @@ import { permuteKernel } from './PermuteKernel';
 import { sliceAssignKernel } from './SliceAssignKernel';
 import { maxpool2dKernel } from './MaxPool2dKernel';
 import { clampKernel } from './ClampKernel';
+import { globalDistanceKernel } from './GlobalDistanceKernel';
+import { globalDistanceFusedKernel } from './GlobalDistanceFusedKernel';
+import { fusedCenterAndSquareKernel } from './FusedCenterAndSquareKernel';
 class TensorCache {
   private cache = new Map<string, Tensor[]>();
   private maxSize = 10;
@@ -78,8 +81,8 @@ export { memoryManager };
 let kernelsRegistered = false;
 export function ensureKernelsRegistered() {
   if (!kernelsRegistered) {
-    registerKernel('topk4d', topk4DKernel);
-    registerKernel('topk4d_opt', topk4DKernelOptimized);
+    registerKernel('topk4d_v2', topk4DKernel);
+    registerKernel('topk4d_opt_v2', topk4DKernelOptimized);
     registerKernel('slice', sliceKernel);
     registerKernel('transpose_last2', transposeKernel);
     registerKernel('softmax_dim', softmaxKernel);
@@ -87,7 +90,11 @@ export function ensureKernelsRegistered() {
     registerKernel('slice_assign', sliceAssignKernel);
     registerKernel('maxpool2d', maxpool2dKernel);
     registerKernel('clamp', clampKernel);
-    registerKernel('squaremax', squaremaxKernel)
+    registerKernel('global_distance', globalDistanceKernel);
+    registerKernel('global_distance_fused_D', globalDistanceFusedKernel);
+    registerKernel('global_distance_from_proj_v1', globalDistanceFromProjKernel);
+    registerKernel('squaremax', squaremaxKernel);
+    registerKernel('fused_center_and_square', fusedCenterAndSquareKernel);
     kernelsRegistered = true;
   }
 }
@@ -530,7 +537,7 @@ async function topk4DBatched(
 
   try {
     const result = input.runKernel(
-      'topk4d',
+      'topk4d_v2',
       {},  
       params,
       [[N, H, W, k], [N, H, W, k]] 
@@ -631,7 +638,7 @@ async function topk4DGPU(
 
   const [N, H, W, M] = shape;
   const outputShape = [N, H, W, k];
-  const kernelName = useOptimized ? 'topk4d_opt' : 'topk4d';
+  const kernelName = useOptimized ? 'topk4d_opt_v2' : 'topk4d_v2';
 
   const outputs = input.runKernel(
     kernelName,
